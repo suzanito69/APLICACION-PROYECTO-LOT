@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Raíz Inteligente - Monitor y Control Wi-Fi MQTT</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; text-align: center; padding: 25px; margin: 0; }
+    h1 { color: #38bdf8; margin-bottom: 5px; }
+    .sub { color: #94a3b8; margin-bottom: 20px; }
+    .badge-estado { display: inline-block; padding: 10px 20px; border-radius: 20px; background: #1e293b; border: 1px solid #334155; font-weight: bold; color: #facc15; }
+    .grid { display: flex; justify-content: center; gap: 18px; margin-top: 25px; flex-wrap: wrap; }
+    .card { background: #1e293b; padding: 22px; border-radius: 14px; width: 195px; border: 1px solid #334155; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+    .titulo-card { font-size: 13px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+    .dato { font-size: 32px; font-weight: bold; color: #38bdf8; margin-top: 10px; }
+    .alerta { color: #f87171 !important; }
+    .activo { color: #4ade80 !important; }
+
+    /* Panel de control */
+    .panel-control {
+      max-width: 720px;
+      margin: 30px auto 0;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    }
+    .panel-control h2 { margin-top: 0; font-size: 18px; color: #e2e8f0; }
+    .modo-box { display: flex; justify-content: center; gap: 12px; margin: 16px 0 22px; flex-wrap: wrap; }
+    .controles-grid { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+    .grupo-control { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 16px; min-width: 250px; }
+    .grupo-control h3 { margin: 0 0 12px; font-size: 14px; color: #94a3b8; text-transform: uppercase; }
+    .btn-row { display: flex; gap: 10px; justify-content: center; }
+
+    button {
+      padding: 11px 16px;
+      border: none;
+      border-radius: 10px;
+      font-weight: bold;
+      font-size: 14px;
+      cursor: pointer;
+      transition: 0.2s;
+      color: #f8fafc;
+      background: #334155;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.15); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-auto-activo { background: #0284c7; box-shadow: 0 0 0 2px #38bdf8; }
+    .btn-manual-activo { background: #d97706; box-shadow: 0 0 0 2px #fbbf24; }
+    .btn-on { background: #16a34a; }
+    .btn-off { background: #dc2626; }
+
+    .nota-modo { font-size: 13px; color: #94a3b8; margin-top: 14px; }
+    .info-red { margin-top: 28px; font-size: 13px; color: #64748b; }
+  </style>
+</head>
+<body>
+
+  <h1>🌱 Raíz Inteligente</h1>
+  <div class="sub">Monitoreo y Control Remoto por Wi-Fi (MQTT)</div>
+
+  <div id="estado" class="badge-estado">⏳ Conectando a HiveMQ Cloud...</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="titulo-card">Humedad Suelo</div>
+      <div id="val-suelo" class="dato">-- %</div>
+    </div>
+    <div class="card">
+      <div class="titulo-card">Temperatura</div>
+      <div id="val-temp" class="dato">-- °C</div>
+    </div>
+    <div class="card">
+      <div class="titulo-card">Humedad Amb.</div>
+      <div id="val-amb" class="dato">-- %</div>
+    </div>
+    <div class="card">
+      <div class="titulo-card">Bomba Riego</div>
+      <div id="val-bomba" class="dato">--</div>
+    </div>
+    <div class="card">
+      <div class="titulo-card">Techo Móvil</div>
+      <div id="val-techo" class="dato">--</div>
+    </div>
+  </div>
+
+  <!-- Panel de Control Automático / Manual -->
+  <div class="panel-control">
+    <h2>⚙️ Modo de Operación: <span id="texto-modo" style="color:#38bdf8;">AUTOMÁTICO</span></h2>
+
+    <div class="modo-box">
+      <button id="btn-auto" class="btn-auto-activo" onclick="cambiarModo('AUTO')">🤖 Modo Automático</button>
+      <button id="btn-manual" onclick="cambiarModo('MANUAL')">🕹️ Modo Manual</button>
+    </div>
+
+    <div class="controles-grid">
+      <div class="grupo-control">
+        <h3>💧 Bomba de Riego</h3>
+        <div class="btn-row">
+          <button id="btn-bomba-on" class="btn-on" onclick="enviarOrden('BOMBA_ON')" disabled>Encender</button>
+          <button id="btn-bomba-off" class="btn-off" onclick="enviarOrden('BOMBA_OFF')" disabled>Apagar</button>
+        </div>
+      </div>
+
+      <div class="grupo-control">
+        <h3>🌤️ Techo Corredizo</h3>
+        <div class="btn-row">
+          <button id="btn-techo-abrir" class="btn-on" onclick="enviarOrden('TECHO_ABRIR')" disabled>Abrir</button>
+          <button id="btn-techo-cerrar" class="btn-off" onclick="enviarOrden('TECHO_CERRAR')" disabled>Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="feedback-orden" class="nota-modo">En modo automático el ESP32 controla la bomba y el techo según los sensores.</div>
+  </div>
+
+  <div class="info-red" id="ultima-actualizacion">Esperando paquete de datos del ESP32...</div>
+
+  <script>
+    const brokerUrl = 'wss://broker.hivemq.com:8884/mqtt';
+    const topicoDatos = 'utmach/raizsmart/datos';
+    const topicoControl = 'utmach/raizsmart/control';
+
+    let esManual = false;
+
+    const cliente = mqtt.connect(brokerUrl, {
+      clientId: 'Web_RaizSmart_' + Math.random().toString(16).substr(2, 8)
+    });
+
+    const elEstado = document.getElementById('estado');
+
+    function actualizarInterfazModo(manual) {
+      esManual = manual;
+      const textoModo = document.getElementById('texto-modo');
+      const btnAuto = document.getElementById('btn-auto');
+      const btnManual = document.getElementById('btn-manual');
+      const botonesManuales = [
+        document.getElementById('btn-bomba-on'),
+        document.getElementById('btn-bomba-off'),
+        document.getElementById('btn-techo-abrir'),
+        document.getElementById('btn-techo-cerrar')
+      ];
+
+      if (esManual) {
+        textoModo.innerText = 'MANUAL';
+        textoModo.style.color = '#fbbf24';
+        btnManual.className = 'btn-manual-activo';
+        btnAuto.className = '';
+        botonesManuales.forEach(b => b.disabled = false);
+      } else {
+        textoModo.innerText = 'AUTOMÁTICO';
+        textoModo.style.color = '#38bdf8';
+        btnAuto.className = 'btn-auto-activo';
+        btnManual.className = '';
+        botonesManuales.forEach(b => b.disabled = true);
+      }
+    }
+
+    function cambiarModo(nuevoModo) {
+      if (!cliente.connected) return;
+      if (nuevoModo === 'MANUAL') {
+        cliente.publish(topicoControl, 'MODO_MANUAL');
+        actualizarInterfazModo(true);
+        document.getElementById('feedback-orden').innerText = '✅ Orden enviada: Modo MANUAL activado. Ya puedes usar los botones.';
+      } else {
+        cliente.publish(topicoControl, 'MODO_AUTO');
+        actualizarInterfazModo(false);
+        document.getElementById('feedback-orden').innerText = '✅ Orden enviada: Modo AUTOMÁTICO activado.';
+      }
+    }
+
+    function enviarOrden(comando) {
+      if (!cliente.connected || !esManual) return;
+      cliente.publish(topicoControl, comando);
+      document.getElementById('feedback-orden').innerText = '📡 Orden enviada al ESP32: ' + comando;
+
+      // Actualización visual inmediata en pantalla
+      if (comando === 'BOMBA_ON') {
+        const elBomba = document.getElementById('val-bomba');
+        elBomba.innerText = 'REGANDO';
+        elBomba.className = 'dato activo';
+      } else if (comando === 'BOMBA_OFF') {
+        const elBomba = document.getElementById('val-bomba');
+        elBomba.innerText = 'APAGADA';
+        elBomba.className = 'dato';
+      } else if (comando === 'TECHO_ABRIR') {
+        const elTecho = document.getElementById('val-techo');
+        elTecho.innerText = 'ABIERTO';
+        elTecho.className = 'dato activo';
+      } else if (comando === 'TECHO_CERRAR') {
+        const elTecho = document.getElementById('val-techo');
+        elTecho.innerText = 'CERRADO';
+        elTecho.className = 'dato';
+      }
+    }
+
+    cliente.on('connect', () => {
+      elEstado.innerText = '✅ Conectado a la nube (Escuchando y controlando ESP32)';
+      elEstado.style.color = '#4ade80';
+      elEstado.style.borderColor = '#22c55e';
+      cliente.subscribe(topicoDatos);
+    });
+
+    cliente.on('message', (topic, message) => {
+      try {
+        const datos = JSON.parse(message.toString());
+
+        const elSuelo = document.getElementById('val-suelo');
+        elSuelo.innerText = datos.humedad_suelo + ' %';
+        elSuelo.className = datos.humedad_suelo < 40 ? 'dato alerta' : 'dato';
+
+        const elTemp = document.getElementById('val-temp');
+        elTemp.innerText = parseFloat(datos.temperatura).toFixed(1) + ' °C';
+        elTemp.className = datos.temperatura >= 30.0 ? 'dato alerta' : 'dato';
+
+        document.getElementById('val-amb').innerText = datos.humedad_amb + ' %';
+
+        const elBomba = document.getElementById('val-bomba');
+        elBomba.innerText = datos.bomba ? 'REGANDO' : 'APAGADA';
+        elBomba.className = datos.bomba ? 'dato activo' : 'dato';
+
+        const elTecho = document.getElementById('val-techo');
+        elTecho.innerText = datos.techo;
+        elTecho.className = datos.techo === 'ABIERTO' ? 'dato activo' : 'dato';
+
+        if (datos.modo) {
+          actualizarInterfazModo(datos.modo === 'MANUAL');
+        }
+
+        const ahora = new Date().toLocaleTimeString();
+        document.getElementById('ultima-actualizacion').innerText = 'Último dato recibido por Wi-Fi: ' + ahora;
+
+      } catch (error) {
+        console.error('Error leyendo JSON:', error);
+      }
+    });
+
+    cliente.on('error', (err) => {
+      elEstado.innerText = '❌ Error de conexión con el servidor MQTT';
+      elEstado.style.color = '#f87171';
+    });
+  </script>
+
+</body>
+</html>
